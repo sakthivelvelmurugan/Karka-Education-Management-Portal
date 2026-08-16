@@ -1,0 +1,299 @@
+// Prisma schema for EduPortal Academic Management System
+// Target Database: PostgreSQL
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  STUDENT
+  TEACHER
+  ADMIN
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+model User {
+  id               String       @id @default(cuid())
+  name             String
+  email            String       @unique
+  passwordHash     String
+  role             Role         @default(STUDENT)
+  avatar           String
+  department       String?
+  bio              String?
+  phone            String?
+  status           UserStatus   @default(ACTIVE)
+  isVerified       Boolean      @default(true)
+  resetToken       String?
+  resetTokenExpiry BigInt?
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  // Relationships
+  taughtCourses    Course[]     @relation("TeacherCourses")
+  enrollments      Enrollment[]
+  attendance       AttendanceRecord[]
+  submissions      Submission[]
+  grades           Grade[]
+  aiInsights       AIInsight[]
+  auditLogs        AuditLog[]
+
+  @@index([email])
+  @@index([role])
+}
+
+model Course {
+  id           String       @id @default(cuid())
+  code         String       @unique
+  name         String
+  description  String
+  category     String
+  teacherId    String
+  teacherName  String
+  thumbnail    String
+  level        String       @default("Intermediate")
+  duration     String
+  rating       Float        @default(4.8)
+  totalReviews Int          @default(0)
+  featured     Boolean      @default(false)
+  maxSeats     Int          @default(50)
+  syllabus     Json         @default("[]")
+  schedule     Json         @default("[]")
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  // Relationships
+  teacher      User         @relation("TeacherCourses", fields: [teacherId], references: [id], onDelete: Cascade)
+  enrollments  Enrollment[]
+  attendance   AttendanceRecord[]
+  assignments  Assignment[]
+  submissions  Submission[]
+  exams        Exam[]
+  grades       Grade[]
+  aiInsights   AIInsight[]
+
+  @@index([teacherId])
+  @@index([category])
+  @@index([code])
+}
+
+model Enrollment {
+  id          String   @id @default(cuid())
+  studentId   String
+  studentName String
+  courseId    String
+  enrolledAt  DateTime @default(now())
+  status      String   @default("ACTIVE") // ACTIVE, COMPLETED, DROPPED
+
+  // Relationships
+  student     User     @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  course      Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, courseId])
+  @@index([studentId])
+  @@index([courseId])
+}
+
+model AttendanceRecord {
+  id        String   @id @default(cuid())
+  studentId String
+  courseId  String
+  date      String   // Format: YYYY-MM-DD
+  present   Boolean
+  note      String?
+  createdAt DateTime @default(now())
+
+  // Relationships
+  student   User     @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  course    Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, courseId, date])
+  @@index([studentId])
+  @@index([courseId])
+  @@index([date])
+}
+
+model Assignment {
+  id             String       @id @default(cuid())
+  courseId       String
+  courseName     String
+  title          String
+  description    String
+  dueDate        DateTime
+  maxScore       Int          @default(100)
+  instructions   String?
+  attachmentUrl  String?
+  attachmentName String?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  // Relationships
+  course         Course       @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  submissions    Submission[]
+
+  @@index([courseId])
+  @@index([dueDate])
+}
+
+model Submission {
+  id              String     @id @default(cuid())
+  assignmentId    String
+  assignmentTitle String
+  courseId        String
+  studentId       String
+  studentName     String
+  content         String
+  link            String?
+  attachmentUrl   String?
+  attachmentName  String?
+  submittedAt     DateTime   @default(now())
+  score           Float?
+  feedback        String?
+  aiFeedback      String?
+  gradedAt        DateTime?
+  gradedBy        String?
+
+  // Relationships
+  assignment      Assignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  course          Course     @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  student         User       @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([assignmentId, studentId])
+  @@index([assignmentId])
+  @@index([studentId])
+  @@index([courseId])
+}
+
+model Exam {
+  id            String   @id @default(cuid())
+  courseId      String
+  courseName    String
+  title         String
+  examDate      DateTime
+  maxScore      Int      @default(100)
+  weightPercent Int      @default(20)
+  createdAt     DateTime @default(now())
+
+  // Relationships
+  course        Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  grades        Grade[]
+
+  @@index([courseId])
+  @@index([examDate])
+}
+
+model Grade {
+  id          String   @id @default(cuid())
+  examId      String
+  examTitle   String
+  courseId    String
+  courseName  String
+  studentId   String
+  studentName String
+  score       Float
+  maxScore    Float
+  percentage  Float
+  remarks     String?
+  gradedAt    DateTime @default(now())
+
+  // Relationships
+  exam        Exam     @relation(fields: [examId], references: [id], onDelete: Cascade)
+  course      Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  student     User     @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([examId, studentId])
+  @@index([examId])
+  @@index([studentId])
+  @@index([courseId])
+}
+
+model AIInsight {
+  id                  String   @id @default(cuid())
+  studentId           String
+  studentName         String
+  courseId            String?
+  courseName          String?
+  riskScore           Int      // 0 - 100
+  isAtRisk            Boolean  @default(false)
+  riskReasons         Json     @default("[]")
+  weakSubjects        Json     @default("[]")
+  strongSubjects      Json     @default("[]")
+  attendancePercent   Float    @default(100)
+  avgAssignmentScore  Float    @default(0)
+  avgExamScore        Float    @default(0)
+  overallGradePercent Float    @default(0)
+  recommendationText  String
+  actionableSteps     Json     @default("[]")
+  generatedAt         DateTime @default(now())
+
+  // Relationships
+  student             User     @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  course              Course?  @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@index([studentId])
+  @@index([courseId])
+  @@index([isAtRisk])
+}
+
+model Announcement {
+  id        String   @id @default(cuid())
+  title     String
+  content   String
+  date      DateTime @default(now())
+  author    String
+  category  String
+  isPinned  Boolean  @default(false)
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  action     String
+  category   String   // AUTH, ACADEMIC, ADMIN, SYSTEM, SECURITY
+  actorId    String
+  actorName  String
+  actorRole  String
+  targetId   String?
+  targetName String?
+  details    String
+  ip         String?
+  timestamp  DateTime @default(now())
+
+  // Relationships
+  actor      User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([actorId])
+  @@index([category])
+  @@index([timestamp])
+}
+
+model UploadedFile {
+  id           String   @id @default(cuid())
+  name         String
+  originalName String
+  mimeType     String
+  size         Int
+  url          String
+  uploadedBy   String
+  uploadedAt   DateTime @default(now())
+}
+
+model SystemSettings {
+  id                         String   @id @default("default")
+  atRiskAttendanceThreshold  Int      @default(75)
+  atRiskScoreThreshold       Int      @default(50)
+  institutionName            String   @default("EduPortal University System")
+  institutionDomain          String   @default("eduportal.edu")
+  allowPublicRegistration    Boolean  @default(true)
+  maintenanceMode            Boolean  @default(false)
+  lastBackupAt               DateTime? @default(now())
+  updatedAt                  DateTime @updatedAt
+}

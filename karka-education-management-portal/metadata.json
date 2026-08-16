@@ -1,0 +1,6 @@
+{
+  "name": "கற்க (Karka) - Education Management Portal",
+  "description": "Comprehensive institutional education management portal with student & teacher dashboards, 30 academic courses, 17 specialized Indian & Tamil faculty, attendance tracking, assignments, exams, and AI-powered performance analytics.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
